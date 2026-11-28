@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skyfall Isles</title>
+<style>
+  :root {
+    --ink: #f4f1ff;
+    --panel: rgba(14, 11, 30, 0.78);
+    --edge: rgba(196, 186, 255, 0.32);
+    --sky-top: #171235;
+    --sky-mid: #3d3270;
+    --sky-horizon: #b9c4e8;
+    --sky-under: #0a0716;
+    --accent: #8ef0e2;
+    --alert: #ffb470;
+  }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: linear-gradient(var(--sky-top) 0%, var(--sky-mid) 48%, var(--sky-horizon) 82%, var(--sky-under) 100%);
+    font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+  #view.locked { cursor: none; }
+
+  #hud { position: fixed; inset: 0; pointer-events: none; font-size: 15px; line-height: 1.45; }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--edge);
+    border-radius: 10px;
+    padding: 10px 13px;
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+  }
+  #topLeft { position: absolute; top: 16px; left: 16px; min-width: 246px; }
+  #gameName { font-size: 15px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--accent); }
+  #goalLine { font-size: 17px; font-weight: 700; margin: 4px 0 6px; }
+  #statLines { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 15px; }
+  #statLines b { font-variant-numeric: tabular-nums; }
+  .muted { color: #c8c2e6; }
+
+  #livesRow { display: flex; align-items: center; gap: 8px; margin-top: 7px; font-size: 15px; }
+  #lives { display: flex; gap: 9px; align-items: center; }
+  .life { display: inline-block; width: 13px; height: 13px; border: 2px solid var(--accent); background: var(--accent); transform: rotate(45deg); }
+  .life.spent { background: transparent; border-color: #7a729c; }
+
+  #topRight { position: absolute; top: 16px; right: 16px; display: flex; gap: 10px; align-items: flex-start; }
+  #gravityBox { min-width: 152px; }
+  #gravityLabel { font-size: 15px; font-weight: 700; letter-spacing: 0.06em; }
+  #gravityArrow { font-size: 19px; font-weight: 700; }
+  #gravityBox.up #gravityLabel, #gravityBox.up #gravityArrow { color: var(--alert); }
+  #gravityBox.down #gravityLabel, #gravityBox.down #gravityArrow { color: var(--accent); }
+  #gravityHint { font-size: 14px; color: #cfc9ea; margin-top: 2px; }
+  #altimeter { position: relative; width: 26px; height: 184px; border: 1px solid var(--edge); border-radius: 8px; background: rgba(10, 8, 22, 0.72); overflow: hidden; }
+  #altimeter .seam { position: absolute; left: 0; right: 0; height: 3px; background: var(--alert); opacity: 0.9; }
+  #gaugeCaption { font-size: 14px; color: var(--alert); margin-top: 5px; text-align: center; }
+  #altimeter .marker { position: absolute; left: 2px; width: 20px; height: 6px; border-radius: 3px; background: var(--ink); }
+  #altimeter .bandUp { position: absolute; left: 0; right: 0; background: rgba(255, 180, 112, 0.14); }
+  #altimeter .bandDown { position: absolute; left: 0; right: 0; background: rgba(142, 240, 226, 0.11); }
+
+  #hotbar { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 8px; }
+  .slot {
+    width: 82px; height: 92px; border-radius: 9px; border: 1px solid var(--edge);
+    background: var(--panel); padding: 5px 4px; text-align: center; position: relative;
+  }
+  .slot.chosen { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(142, 240, 226, 0.35) inset; }
+  .slot .keys { position: absolute; top: 2px; left: 5px; font-size: 11px; color: #b9b2d8; }
+  .slot .swatch {
+    width: 34px; height: 34px; margin: 3px auto 2px; border-radius: 4px;
+    background-size: 100% 100%; image-rendering: pixelated;
+    border: 1px solid rgba(0, 0, 0, 0.45); box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4);
+  }
+  .slot .name { font-size: 14px; color: #e6e2f7; letter-spacing: 0.01em; white-space: nowrap; }
+  .slot .count { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  #hint { position: absolute; left: 50%; transform: translateX(-50%); bottom: 120px; font-size: 14px; white-space: nowrap; }
+  #hint kbd {
+    display: inline-block; padding: 0 5px; border-radius: 4px; font: inherit; font-size: 13px;
+    border: 1px solid var(--edge); background: rgba(255, 255, 255, 0.08);
+  }
+
+  #crosshair { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; transform: translate(-50%, -50%); }
+  #crosshair:before, #crosshair:after {
+    content: ""; position: absolute; background: rgba(246, 244, 255, 0.92); box-shadow: 0 0 3px rgba(0, 0, 0, 0.9);
+  }
+  #crosshair:before { left: 10px; top: 0; width: 2px; height: 22px; }
+  #crosshair:after { top: 10px; left: 0; height: 2px; width: 22px; }
+  #crosshair.hit:before, #crosshair.hit:after { background: var(--alert); }
+
+  #breakArc { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; transform: translate(-50%, -50%); border-radius: 50%; border: 3px solid rgba(255, 180, 112, 0.92); opacity: 0; }
+  #breakArc.on { opacity: 1; }
+
+  .screen {
+    position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; text-align: center; padding: 24px; background: radial-gradient(circle at 50% 40%, rgba(20, 14, 44, 0.55), rgba(6, 4, 16, 0.92));
+  }
+  .screen.hidden { display: none; }
+  .screen h1 { margin: 0; font-size: 58px; letter-spacing: 0.1em; text-transform: uppercase; line-height: 1.05; }
+  .screen h1 .thin { display: block; font-size: 20px; letter-spacing: 0.4em; color: var(--accent); font-weight: 600; }
+  .screen h2 { margin: 0; font-size: 34px; letter-spacing: 0.04em; }
+  .screen p { margin: 0; font-size: 17px; max-width: 640px; color: #ddd8f2; }
+  .screen .cta {
+    pointer-events: auto; cursor: pointer; margin-top: 6px; padding: 13px 26px; font-size: 18px; font-weight: 700;
+    letter-spacing: 0.08em; text-transform: uppercase; color: #0c0a18; background: var(--accent);
+    border: 0; border-radius: 10px; font-family: inherit;
+  }
+  .screen .cta:hover { background: #b7fbef; }
+  .screen .keys { font-size: 15px; color: #cfc9ea; }
+  .screen .keys kbd { display: inline-block; padding: 1px 6px; border-radius: 5px; border: 1px solid var(--edge); background: rgba(255, 255, 255, 0.08); font: inherit; font-size: 14px; }
+  #titleCanvasWrap { width: 100%; max-width: 760px; }
+  #title .twist { font-size: 19px; color: var(--alert); font-weight: 700; letter-spacing: 0.03em; }
+  #dead .cause, #gameover .cause { font-size: 18px; color: var(--alert); }
+  #flash { position: fixed; inset: 0; background: #ff8a3d; opacity: 0; pointer-events: none; }
+  #vignette { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 220ms linear;
+    box-shadow: inset 0 0 180px 40px rgba(255, 150, 90, 0.45); }
+  #vignette.on { opacity: 1; }
+  .tag { display: inline-block; padding: 1px 7px; border-radius: 6px; background: rgba(255, 180, 112, 0.18); color: var(--alert); font-size: 14px; }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="Skyfall Isles: a voxel sandbox on floating isles where gravity reverses above the seam"></canvas>
+
+<div id="hud">
+  <div id="topLeft" class="panel">
+    <div id="gameName">Skyfall Isles</div>
+    <div id="goalLine">Aurora shards <span id="shards">0</span> / <span id="shardsGoal">10</span></div>
+    <div id="statLines">
+      <span class="muted">Blocks mined</span><b id="mined">0</b>
+      <span class="muted">Blocks placed</span><b id="placed">0</b>
+      <span class="muted">Altitude</span><b id="alt">0</b>
+      <span class="muted">Gravity</span><b id="gravWord">holds you down</b>
+    </div>
+    <div id="livesRow"><span class="muted">Lives</span><span id="lives"></span></div>
+  </div>
+
+  <div id="topRight">
+    <div id="gravityBox" class="panel down">
+      <div><span id="gravityArrow">&#8595;</span> <span id="gravityLabel">NORMAL</span></div>
+      <div id="gravityHint">above the seam, gravity pulls up</div>
+    </div>
+    <div id="altimeter" class="panel">
+      <div class="bandUp" id="bandUp"></div>
+      <div class="bandDown" id="bandDown"></div>
+      <div class="seam" id="seam"></div>
+      <div class="marker" id="marker"></div>
+    </div>
+    <div id="gaugeCaption">seam 40</div>
+  </div>
+
+  <div id="hotbar"></div>
+  <div id="hint" class="panel">
+    <kbd>WASD</kbd> move &middot; <kbd>Space</kbd> jump &middot; <kbd>LMB</kbd> mine &middot; <kbd>RMB</kbd> place &middot; <kbd>1</kbd>-<kbd>6</kbd> block
+  </div>
+  <div id="crosshair"></div>
+  <div id="breakArc"></div>
+</div>
+
+<div id="vignette"></div>
+<div id="flash"></div>
+
+<section id="title" class="screen">
+  <h1>Skyfall Isles<span class="thin">a voxel sandbox</span></h1>
+  <p class="twist">Above the seam at altitude 40, gravity turns over: the isles hang upside down and you fall upward onto them.</p>
+  <p>Mine the warm rock below. Climb a seam spire, let the flip take you, and gather 10 aurora shards from the cold isles overhead. Three lives, one void on each side.</p>
+  <button class="cta" id="startBtn">Enter the isles</button>
+  <div class="keys"><kbd>WASD</kbd> move &middot; <kbd>Space</kbd> jump &middot; <kbd>Left click</kbd> mine &middot; <kbd>Right click</kbd> place &middot; <kbd>R</kbd> restart</div>
+</section>
+
+<section id="dead" class="screen hidden">
+  <h2>The void takes a life</h2>
+  <p class="cause" id="deadCause">You fell out of the isles.</p>
+  <p class="muted" id="deadCount">2 lives left</p>
+</section>
+
+<section id="gameover" class="screen hidden">
+  <h2>Out of lives</h2>
+  <p class="cause" id="overCause">You fell out of the isles.</p>
+  <p id="overScore">0 shards &middot; 0 blocks mined</p>
+  <button class="cta" id="againBtn">Restart</button>
+  <div class="keys"><kbd>R</kbd> also restarts</div>
+</section>
+
+<section id="win" class="screen hidden">
+  <h2>The isles are yours</h2>
+  <p class="cause" id="winCause">You gathered 10 aurora shards.</p>
+  <p id="winScore"></p>
+  <button class="cta" id="winBtn">Play again</button>
+</section>
+
+<script src="./js/config.js"></script>
+<script src="./js/rng.js"></script>
+<script src="./js/blocks.js"></script>
+<script src="./js/world.js"></script>
+<script src="./js/mesher.js"></script>
+<script src="./js/renderer.js"></script>
+<script src="./js/audio.js"></script>
+<script src="./js/player.js"></script>
+<script src="./js/hud.js"></script>
+<script src="./js/shots.js"></script>
+<script src="./js/game.js"></script>
+</body>
+</html>
